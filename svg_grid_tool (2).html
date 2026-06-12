@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SVG Grid Tool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/opentype.js/1.3.4/opentype.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0f0f0f;
+    --surface:  #191919;
+    --border:   #2a2a2a;
+    --border2:  #333;
+    --text:     #e8e8e8;
+    --muted:    #666;
+    --accent:   #c8f04a;
+    --accent2:  #7dd3fc;
+    --danger:   #f87171;
+    --radius:   6px;
+    --mono: 'DM Mono', monospace;
+    --sans: 'DM Sans', sans-serif;
+  }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  /* ── Header ── */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 18px 28px;
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+  }
+  header h1 {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  header .subtitle {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 300;
+  }
+
+  /* ── Layout ── */
+  .app {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    min-height: calc(100vh - 57px);
+  }
+
+  /* ── Sidebar ── */
+  aside {
+    border-right: 1px solid var(--border);
+    padding: 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+
+  .section-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  /* Drop zone */
+  .drop-zone {
+    border: 1px dashed var(--border2);
+    border-radius: var(--radius);
+    padding: 20px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+  }
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(200,240,74,0.04);
+  }
+  .drop-zone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .drop-icon {
+    font-size: 22px;
+    margin-bottom: 8px;
+    opacity: 0.5;
+  }
+  .drop-label {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+  .drop-label strong {
+    color: var(--text);
+    font-weight: 500;
+    display: block;
+    margin-bottom: 2px;
+  }
+
+  /* File info pill */
+  .file-info {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent2);
+    word-break: break-all;
+    line-height: 1.5;
+  }
+  .file-info.visible { display: block; }
+  .file-info .count { color: var(--muted); margin-top: 4px; }
+
+  /* Controls grid */
+  .controls-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .control-group label {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .control-group input[type=number] {
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 7px 10px;
+    width: 100%;
+    transition: border-color 0.15s;
+    -moz-appearance: textfield;
+  }
+  .control-group input[type=number]::-webkit-outer-spin-button,
+  .control-group input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .control-group input[type=number]:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  /* Divider */
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Buttons */
+  .btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-radius: var(--radius);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    border: 1px solid transparent;
+    width: 100%;
+    transition: all 0.15s;
+    text-transform: uppercase;
+    font-weight: 500;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #0f0f0f;
+    border-color: var(--accent);
+  }
+  .btn-primary:hover { background: #d6f55a; }
+  .btn-ghost {
+    background: transparent;
+    color: var(--text);
+    border-color: var(--border2);
+  }
+  .btn-ghost:hover { border-color: var(--accent2); color: var(--accent2); }
+  .btn-ghost.dxf:hover { border-color: #a78bfa; color: #a78bfa; }
+  .btn .icon { font-size: 13px; flex-shrink: 0; }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .btn-group { display: flex; flex-direction: column; gap: 7px; }
+
+  /* Font status */
+  .font-status {
+    font-size: 10px;
+    color: var(--muted);
+    font-family: var(--mono);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .font-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+  }
+  .font-dot.ok { background: var(--accent); }
+  .font-dot.loading { background: #facc15; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* ── Main ── */
+  main {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .preview-header {
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .preview-header span {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .preview-dims {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--accent2);
+  }
+
+  #preview {
+    flex: 1;
+    overflow: auto;
+    padding: 24px;
+    background: #141414;
+    background-image: radial-gradient(circle, #2a2a2a 1px, transparent 1px);
+    background-size: 20px 20px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  #preview svg {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    box-shadow: 0 4px 40px rgba(0,0,0,0.5);
+    background: white;
+  }
+  .preview-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    min-height: 300px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    gap: 10px;
+    text-align: center;
+  }
+  .preview-empty .big { font-size: 36px; opacity: 0.3; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SVG Grid Tool</h1>
+  <span class="subtitle">label layout + export</span>
+</header>
+
+<div class="app">
+  <aside>
+
+    <!-- Upload -->
+    <div>
+      <div class="section-label">Source</div>
+      <div class="drop-zone" id="dropZone">
+        <input type="file" id="zipInput" accept=".zip">
+        <div class="drop-icon">📦</div>
+        <div class="drop-label">
+          <strong>Upload ZIP</strong>
+          drop or click to browse
+        </div>
+      </div>
+      <div class="file-info" id="fileInfo">
+        <div id="fileName"></div>
+        <div class="count" id="fileCount"></div>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <!-- Grid settings -->
+    <div>
+      <div class="section-label">Grid</div>
+      <div class="controls-grid">
+        <div class="control-group" style="grid-column:1/-1">
+          <label>Columns</label>
+          <input type="number" id="columns" value="5" min="1">
+        </div>
+        <div class="control-group" style="grid-column:1/-1">
+          <label>Label width (mm)</label>
+          <input type="number" id="targetWidth" value="75">
+        </div>
+      </div>
+    </div>
+
+    <!-- Gap settings -->
+    <div>
+      <div class="section-label">Gaps</div>
+      <div class="controls-grid">
+        <div class="control-group">
+          <label>Horizontal (mm)</label>
+          <input type="number" id="hGap" value="0" min="0" step="0.5">
+        </div>
+        <div class="control-group">
+          <label>Vertical (mm)</label>
+          <input type="number" id="vGap" value="0" min="0" step="0.5">
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <!-- Actions -->
+    <div>
+      <div class="section-label">Actions</div>
+      <div class="btn-group">
+        <button class="btn btn-primary" onclick="rebuild()">
+          <span class="icon">⟳</span> Rebuild preview
+        </button>
+        <button class="btn btn-ghost" id="btnSVG" onclick="downloadSVG()" disabled>
+          <span class="icon">↓</span> Download SVG
+        </button>
+        <button class="btn btn-ghost" id="btnSVGP" onclick="downloadSVGPaths()" disabled>
+          <span class="icon">↓</span> SVG · text→paths
+        </button>
+        <button class="btn btn-ghost dxf" id="btnDXF" onclick="downloadDXF()" disabled>
+          <span class="icon">↓</span> DXF · text→paths
+        </button>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <!-- Font status -->
+    <div class="font-status">
+      <div class="font-dot loading" id="fontDot"></div>
+      <span id="fontStatus">Loading fonts…</span>
+    </div>
+
+  </aside>
+
+  <main>
+    <div class="preview-header">
+      <span>Preview</span>
+      <span class="preview-dims" id="previewDims"></span>
+    </div>
+    <div id="preview">
+      <div class="preview-empty">
+        <div class="big">⬡</div>
+        <div>Upload a ZIP to begin</div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+let svgItems    = [];
+let finalSVG    = "";
+let exportStem  = "combined"; // derived from ZIP filename
+
+// ─── Font loading ─────────────────────────────────────────────────────────────
+const fonts = {};
+
+async function loadFonts() {
+  const variants = [
+    { key: "normal-normal", url: "https://cdn.jsdelivr.net/npm/liberation-fonts@0.0.1-alpha.7/fonts/LiberationSans-Regular.ttf" },
+    { key: "bold-normal",   url: "https://cdn.jsdelivr.net/npm/liberation-fonts@0.0.1-alpha.7/fonts/LiberationSans-Bold.ttf" },
+    { key: "normal-italic", url: "https://cdn.jsdelivr.net/npm/liberation-fonts@0.0.1-alpha.7/fonts/LiberationSans-Italic.ttf" },
+    { key: "bold-italic",   url: "https://cdn.jsdelivr.net/npm/liberation-fonts@0.0.1-alpha.7/fonts/LiberationSans-BoldItalic.ttf" },
+  ];
+  let loaded = 0;
+  for (const v of variants) {
+    try {
+      const buf = await (await fetch(v.url)).arrayBuffer();
+      fonts[v.key] = opentype.parse(buf);
+      loaded++;
+    } catch(e) { console.warn("Font load failed:", v.key, e); }
+  }
+  const dot = document.getElementById("fontDot");
+  const status = document.getElementById("fontStatus");
+  if (loaded > 0) {
+    dot.className = "font-dot ok";
+    status.textContent = `Liberation Sans · ${loaded}/4 variants`;
+    updateExportButtons();
+  } else {
+    dot.className = "font-dot";
+    status.textContent = "Font load failed";
+  }
+}
+loadFonts();
+
+function pickFont(weight, style) {
+  const bold   = /bold/i.test(weight) || parseInt(weight) >= 600;
+  const italic = /italic|oblique/i.test(style);
+  return fonts[`${bold?"bold":"normal"}-${italic?"italic":"normal"}`] || fonts["normal-normal"] || null;
+}
+
+// ─── ZIP filename → export stem ───────────────────────────────────────────────
+// ZIP name format: date_labels_name.zip  →  date_combined_name.svg / .dxf
+function zipNameToStem(zipFilename) {
+  const base = zipFilename.replace(/\.zip$/i, "");
+  // Match: <date>_labels_<name>  (case-insensitive "labels")
+  const m = base.match(/^(.+?)_labels_(.+)$/i);
+  if (m) return `${m[1]}_combined_${m[2]}`;
+  // Fallback: replace "labels" with "combined" anywhere in the name
+  const replaced = base.replace(/labels/i, "combined");
+  if (replaced !== base) return replaced;
+  // Final fallback
+  return base + "_combined";
+}
+
+// ─── Filename parsing (SVG files inside ZIP) ──────────────────────────────────
+function parseSVGFilename(name) {
+  // New: label_01_Tyler_x2.svg
+  const newMatch = name.match(/label[_\s](\d+)[_\s].+?[_\s]x(\d+)\.svg$/i);
+  if (newMatch) return { label: parseInt(newMatch[1]), copies: parseInt(newMatch[2]) };
+  // Original: Label 1 - 2 copies.svg
+  const oldMatch = name.match(/Label\s*(\d+)[^\d]*(\d+)\s*copies/i);
+  if (oldMatch) return { label: parseInt(oldMatch[1]), copies: parseInt(oldMatch[2]) };
+  // Also: Label 1_1copies.svg
+  const oldMatch2 = name.match(/Label\s*(\d+)_(\d+)copies/i);
+  if (oldMatch2) return { label: parseInt(oldMatch2[1]), copies: parseInt(oldMatch2[2]) };
+  return null;
+}
+
+// ─── ZIP upload ───────────────────────────────────────────────────────────────
+document.getElementById("zipInput").addEventListener("change", async function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  await loadZip(file);
+});
+
+// Drag & drop
+const dropZone = document.getElementById("dropZone");
+dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+dropZone.addEventListener("drop", async e => {
+  e.preventDefault();
+  dropZone.classList.remove("drag-over");
+  const file = e.dataTransfer.files[0];
+  if (file && file.name.endsWith(".zip")) await loadZip(file);
+});
+
+async function loadZip(file) {
+  exportStem = zipNameToStem(file.name);
+
+  const zip  = await JSZip.loadAsync(file);
+  let temp   = [];
+
+  for (let filename in zip.files) {
+    if (!filename.toLowerCase().endsWith(".svg")) continue;
+    const basename = filename.split("/").pop();
+    const parsed   = parseSVGFilename(basename);
+    if (!parsed) continue;
+    const content = await zip.files[filename].async("text");
+    temp.push({ label: parsed.label, copies: parsed.copies, svg: content });
+  }
+
+  temp.sort((a, b) => a.label - b.label);
+
+  svgItems = [];
+  temp.forEach(item => {
+    for (let i = 0; i < item.copies; i++) svgItems.push(item.svg);
+  });
+
+  // Show file info
+  const info = document.getElementById("fileInfo");
+  info.classList.add("visible");
+  document.getElementById("fileName").textContent = file.name;
+  document.getElementById("fileCount").textContent = `${svgItems.length} label instance${svgItems.length !== 1 ? "s" : ""} loaded`;
+
+  rebuild();
+}
+
+// ─── SVG size extraction ──────────────────────────────────────────────────────
+function getSVGSize(doc) {
+  const viewBox  = doc.documentElement.getAttribute("viewBox");
+  const width    = doc.documentElement.getAttribute("width");
+  const height   = doc.documentElement.getAttribute("height");
+  const hasUnits = v => v && /[a-zA-Z%]/.test(v);
+
+  if (width && height && !hasUnits(width) && !hasUnits(height))
+    return { width: parseFloat(width), height: parseFloat(height) };
+  if (viewBox) {
+    const p = viewBox.trim().split(/[\s,]+/);
+    return { width: parseFloat(p[2]), height: parseFloat(p[3]) };
+  }
+  if (width && height) return { width: parseFloat(width), height: parseFloat(height) };
+  return { width: 100, height: 75 };
+}
+
+// ─── Build grid ───────────────────────────────────────────────────────────────
+function buildGrid(convertText = false) {
+  const columns     = parseInt(document.getElementById("columns").value);
+  const targetWidth = parseFloat(document.getElementById("targetWidth").value);
+  const hGap        = parseFloat(document.getElementById("hGap").value) || 0;
+  const vGap        = parseFloat(document.getElementById("vGap").value) || 0;
+
+  let content = "", x = 0, y = 0, rowHeight = 0, maxWidth = 0;
+
+  for (let i = 0; i < svgItems.length; i++) {
+    const parser = new DOMParser();
+    const doc    = parser.parseFromString(svgItems[i], "image/svg+xml");
+    const size   = getSVGSize(doc);
+    const scale  = targetWidth / size.width;
+    const scaledH = size.height * scale;
+    const col    = i % columns;
+
+    if (col === 0 && i !== 0) { y += rowHeight + vGap; x = 0; rowHeight = 0; }
+
+    if (convertText) textToPathsInDoc(doc);
+
+    content  += `<g transform="translate(${x}, ${y}) scale(${scale})">${doc.documentElement.innerHTML}</g>\n`;
+    x        += targetWidth + hGap;
+    rowHeight  = Math.max(rowHeight, scaledH);
+    maxWidth   = Math.max(maxWidth, x - hGap);
+  }
+
+  const totalHeight = y + rowHeight;
+  return { content, maxWidth, totalHeight };
+}
+
+function rebuild() {
+  if (svgItems.length === 0) return;
+  const { content, maxWidth, totalHeight } = buildGrid(false);
+  finalSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="${maxWidth}mm" height="${totalHeight}mm" viewBox="0 0 ${maxWidth} ${totalHeight}">\n${content}</svg>`;
+  document.getElementById("preview").innerHTML = finalSVG;
+  document.getElementById("previewDims").textContent = `${maxWidth.toFixed(1)} × ${totalHeight.toFixed(1)} mm`;
+  updateExportButtons();
+}
+
+function updateExportButtons() {
+  const hasData  = svgItems.length > 0;
+  const hasFonts = Object.keys(fonts).length > 0;
+  document.getElementById("btnSVG").disabled  = !hasData;
+  document.getElementById("btnSVGP").disabled = !hasData || !hasFonts;
+  document.getElementById("btnDXF").disabled  = !hasData || !hasFonts;
+}
+
+// ─── Download helpers ─────────────────────────────────────────────────────────
+function triggerDownload(content, filename, mime) {
+  const blob = new Blob([content], { type: mime });
+  const a    = document.createElement("a");
+  a.href     = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+
+function downloadSVG() {
+  if (!finalSVG) return;
+  triggerDownload(finalSVG, `${exportStem}.svg`, "image/svg+xml");
+}
+
+async function downloadSVGPaths() {
+  if (!svgItems.length || !Object.keys(fonts).length) return;
+  const { content, maxWidth, totalHeight } = buildGrid(true);
+  const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${maxWidth}mm" height="${totalHeight}mm" viewBox="0 0 ${maxWidth} ${totalHeight}">\n${content}</svg>`;
+  triggerDownload(svg, `${exportStem}_paths.svg`, "image/svg+xml");
+}
+
+async function downloadDXF() {
+  if (!svgItems.length || !Object.keys(fonts).length) return;
+
+  const columns     = parseInt(document.getElementById("columns").value);
+  const targetWidth = parseFloat(document.getElementById("targetWidth").value);
+  const hGap        = parseFloat(document.getElementById("hGap").value) || 0;
+  const vGap        = parseFloat(document.getElementById("vGap").value) || 0;
+
+  const parser = new DOMParser();
+  let dxfEntities = [], x = 0, y = 0, rowHeight = 0;
+
+  for (let i = 0; i < svgItems.length; i++) {
+    const doc   = parser.parseFromString(svgItems[i], "image/svg+xml");
+    const size  = getSVGSize(doc);
+    const scale = targetWidth / size.width;
+    const scaledH = size.height * scale;
+    const col   = i % columns;
+
+    if (col === 0 && i !== 0) { y += rowHeight + vGap; x = 0; rowHeight = 0; }
+
+    textToPathsInDoc(doc);
+    collectDXFEntities(doc.documentElement, dxfEntities, x, y, scale);
+
+    x        += targetWidth + hGap;
+    rowHeight  = Math.max(rowHeight, scaledH);
+  }
+
+  triggerDownload(buildDXF(dxfEntities), `${exportStem}.dxf`, "application/dxf");
+}
+
+// ─── Text → Path ──────────────────────────────────────────────────────────────
+function textToPathsInDoc(svgDoc) {
+  Array.from(svgDoc.querySelectorAll("text")).forEach(el => {
+    const pathEl = textElementToPath(el, svgDoc);
+    if (pathEl) el.parentNode.replaceChild(pathEl, el);
+    else el.parentNode.removeChild(el);
+  });
+}
+
+function textElementToPath(el, svgDoc) {
+  const str = el.textContent.trim();
+  if (!str) return null;
+  const x      = parseFloat(el.getAttribute("x") || 0);
+  const y      = parseFloat(el.getAttribute("y") || 0);
+  const weight = el.getAttribute("font-weight") || "normal";
+  const style  = el.getAttribute("font-style")  || "normal";
+  const anchor = el.getAttribute("text-anchor") || "start";
+  const fontSize = parseFloat(el.getAttribute("font-size") || 16);
+  const font = pickFont(weight, style);
+  if (!font) return null;
+
+  let ox = x;
+  if (anchor === "middle" || anchor === "end") {
+    const w = font.getAdvanceWidth(str, fontSize);
+    ox = anchor === "middle" ? x - w/2 : x - w;
+  }
+
+  let oy = y;
+  const baseline = el.getAttribute("dominant-baseline") || "auto";
+  if (baseline === "central" || baseline === "middle") {
+    const bb = font.getBoundingBox();
+    oy = y - ((bb.y1 + bb.y2) / 2 / font.unitsPerEm) * fontSize;
+  }
+
+  const path   = font.getPath(str, ox, oy, fontSize);
+  const fill   = el.getAttribute("fill")   || "black";
+  const stroke = el.getAttribute("stroke") || "none";
+  const sw     = el.getAttribute("stroke-width") || "1";
+
+  const pathEl = svgDoc.createElementNS("http://www.w3.org/2000/svg", "path");
+  pathEl.setAttribute("d", path.toPathData(4));
+  pathEl.setAttribute("fill", fill);
+  if (stroke !== "none") { pathEl.setAttribute("stroke", stroke); pathEl.setAttribute("stroke-width", sw); }
+  const t = el.getAttribute("transform");
+  if (t) pathEl.setAttribute("transform", t);
+  return pathEl;
+}
+
+// ─── DXF entity collection ────────────────────────────────────────────────────
+function collectDXFEntities(el, entities, tx, ty, scale, inheritedTf) {
+  const tag    = el.tagName ? el.tagName.toLowerCase().replace(/^svg:/, "") : "";
+  const localTf = parseTransform(el.getAttribute ? el.getAttribute("transform") : null);
+  const tf      = composeTransform(inheritedTf || identityTf(), localTf);
+
+  function pt(px, py) {
+    const [ex, ey] = applyTransform(tf, px, py);
+    return [tx + ex * scale, ty + ey * scale];
+  }
+
+  const stroke = el.getAttribute ? (el.getAttribute("stroke") || "none") : "none";
+  const fill   = el.getAttribute ? (el.getAttribute("fill")   || "none") : "none";
+  const layer  = colorToLayer(stroke !== "none" ? stroke : fill);
+
+  if (tag === "path") {
+    const d = el.getAttribute("d");
+    if (d) svgPathToDXFPolylines(d, pt).forEach(pts => entities.push({ type:"LWPOLYLINE", layer, points:pts, closed:false }));
+  }
+  else if (tag === "circle") {
+    const cx = parseFloat(el.getAttribute("cx")||0), cy = parseFloat(el.getAttribute("cy")||0);
+    const r  = parseFloat(el.getAttribute("r")||0);
+    const [fcx, fcy] = pt(cx, cy);
+    entities.push({ type:"CIRCLE", layer, cx:fcx, cy:fcy, r:r*scale });
+  }
+  else if (tag === "rect") {
+    const rx_=parseFloat(el.getAttribute("x")||0), ry_=parseFloat(el.getAttribute("y")||0);
+    const rw=parseFloat(el.getAttribute("width")||0), rh=parseFloat(el.getAttribute("height")||0);
+    entities.push({ type:"LWPOLYLINE", layer, points:[pt(rx_,ry_),pt(rx_+rw,ry_),pt(rx_+rw,ry_+rh),pt(rx_,ry_+rh)], closed:true });
+  }
+  else if (tag === "line") {
+    entities.push({ type:"LWPOLYLINE", layer, points:[pt(parseFloat(el.getAttribute("x1")||0),parseFloat(el.getAttribute("y1")||0)),pt(parseFloat(el.getAttribute("x2")||0),parseFloat(el.getAttribute("y2")||0))], closed:false });
+  }
+  else if (tag === "polyline" || tag === "polygon") {
+    const pts_ = (el.getAttribute("points")||"").trim().split(/[\s,]+/);
+    const points = [];
+    for (let i = 0; i < pts_.length-1; i+=2) points.push(pt(parseFloat(pts_[i]),parseFloat(pts_[i+1])));
+    entities.push({ type:"LWPOLYLINE", layer, points, closed: tag==="polygon" });
+  }
+  else if (tag === "ellipse") {
+    const ecx=parseFloat(el.getAttribute("cx")||0), ecy=parseFloat(el.getAttribute("cy")||0);
+    const rx=parseFloat(el.getAttribute("rx")||0), ry2=parseFloat(el.getAttribute("ry")||0);
+    const pts_=[]; const N=64;
+    for (let k=0;k<=N;k++) pts_.push(pt(ecx+rx*Math.cos(k/N*Math.PI*2), ecy+ry2*Math.sin(k/N*Math.PI*2)));
+    entities.push({ type:"LWPOLYLINE", layer, points:pts_, closed:true });
+  }
+
+  if (el.children) for (const child of el.children) collectDXFEntities(child, entities, tx, ty, scale, tf);
+}
+
+// ─── Transform helpers ────────────────────────────────────────────────────────
+function identityTf() { return {a:1,b:0,c:0,d:1,e:0,f:0}; }
+
+function parseTransform(str) {
+  if (!str) return identityTf();
+  let tf = identityTf();
+  const tm = str.match(/translate\(\s*([\d.\-]+)[\s,]+([\d.\-]+)\s*\)/);
+  if (tm) { tf.e=parseFloat(tm[1]); tf.f=parseFloat(tm[2]); }
+  const sm = str.match(/scale\(\s*([\d.\-]+)(?:[\s,]+([\d.\-]+))?\s*\)/);
+  if (sm) { tf.a=parseFloat(sm[1]); tf.d=sm[2]?parseFloat(sm[2]):tf.a; }
+  const mm = str.match(/matrix\(\s*([\d.\-]+)[\s,]+([\d.\-]+)[\s,]+([\d.\-]+)[\s,]+([\d.\-]+)[\s,]+([\d.\-]+)[\s,]+([\d.\-]+)\s*\)/);
+  if (mm) tf={a:parseFloat(mm[1]),b:parseFloat(mm[2]),c:parseFloat(mm[3]),d:parseFloat(mm[4]),e:parseFloat(mm[5]),f:parseFloat(mm[6])};
+  return tf;
+}
+
+function composeTransform(p, c) {
+  return { a:p.a*c.a+p.c*c.b, b:p.b*c.a+p.d*c.b, c:p.a*c.c+p.c*c.d, d:p.b*c.c+p.d*c.d, e:p.a*c.e+p.c*c.f+p.e, f:p.b*c.e+p.d*c.f+p.f };
+}
+
+function applyTransform(tf, x, y) { return [tf.a*x+tf.c*y+tf.e, tf.b*x+tf.d*y+tf.f]; }
+
+// ─── SVG path → polylines ─────────────────────────────────────────────────────
+function svgPathToDXFPolylines(d, ptFn) {
+  const cmds = parseSVGPath(d);
+  const polylines = [];
+  let current=[], cx=0, cy=0, sx=0, sy=0;
+
+  function flush(close) {
+    if (current.length > 0) {
+      if (close) current.push(ptFn(sx,sy));
+      polylines.push([...current]);
+      current=[];
+    }
+  }
+
+  for (const cmd of cmds) {
+    const t = cmd.type;
+    if      (t==='M') { flush(false); cx=cmd.x; cy=cmd.y; sx=cx; sy=cy; current.push(ptFn(cx,cy)); }
+    else if (t==='m') { flush(false); cx+=cmd.x; cy+=cmd.y; sx=cx; sy=cy; current.push(ptFn(cx,cy)); }
+    else if (t==='L') { cx=cmd.x; cy=cmd.y; current.push(ptFn(cx,cy)); }
+    else if (t==='l') { cx+=cmd.x; cy+=cmd.y; current.push(ptFn(cx,cy)); }
+    else if (t==='H') { cx=cmd.x; current.push(ptFn(cx,cy)); }
+    else if (t==='h') { cx+=cmd.x; current.push(ptFn(cx,cy)); }
+    else if (t==='V') { cy=cmd.y; current.push(ptFn(cx,cy)); }
+    else if (t==='v') { cy+=cmd.y; current.push(ptFn(cx,cy)); }
+    else if (t==='Z'||t==='z') { flush(true); cx=sx; cy=sy; }
+    else if (t==='C') { sampleCubic(cx,cy,cmd.x1,cmd.y1,cmd.x2,cmd.y2,cmd.x,cmd.y,current,ptFn); cx=cmd.x; cy=cmd.y; }
+    else if (t==='c') { sampleCubic(cx,cy,cx+cmd.x1,cy+cmd.y1,cx+cmd.x2,cy+cmd.y2,cx+cmd.x,cy+cmd.y,current,ptFn); cx+=cmd.x; cy+=cmd.y; }
+    else if (t==='Q') { sampleQuadratic(cx,cy,cmd.x1,cmd.y1,cmd.x,cmd.y,current,ptFn); cx=cmd.x; cy=cmd.y; }
+    else if (t==='q') { sampleQuadratic(cx,cy,cx+cmd.x1,cy+cmd.y1,cx+cmd.x,cy+cmd.y,current,ptFn); cx+=cmd.x; cy+=cmd.y; }
+    else if (t==='A') { sampleArc(cx,cy,cmd.rx,cmd.ry,cmd.xRot,cmd.large,cmd.sweep,cmd.x,cmd.y,current,ptFn); cx=cmd.x; cy=cmd.y; }
+    else if (t==='a') { sampleArc(cx,cy,cmd.rx,cmd.ry,cmd.xRot,cmd.large,cmd.sweep,cx+cmd.x,cy+cmd.y,current,ptFn); cx+=cmd.x; cy+=cmd.y; }
+  }
+  flush(false);
+  return polylines;
+}
+
+function sampleCubic(x0,y0,x1,y1,x2,y2,x3,y3,out,ptFn,n=16) {
+  for(let i=1;i<=n;i++){const t=i/n,u=1-t;out.push(ptFn(u*u*u*x0+3*u*u*t*x1+3*u*t*t*x2+t*t*t*x3,u*u*u*y0+3*u*u*t*y1+3*u*t*t*y2+t*t*t*y3));}
+}
+function sampleQuadratic(x0,y0,x1,y1,x2,y2,out,ptFn,n=12) {
+  for(let i=1;i<=n;i++){const t=i/n,u=1-t;out.push(ptFn(u*u*x0+2*u*t*x1+t*t*x2,u*u*y0+2*u*t*y1+t*t*y2));}
+}
+function sampleArc(x0,y0,rx,ry,xRotDeg,large,sweep,x1,y1,out,ptFn,n=24) {
+  if(rx===0||ry===0){out.push(ptFn(x1,y1));return;}
+  const phi=xRotDeg*Math.PI/180,cp=Math.cos(phi),sp=Math.sin(phi);
+  const dx=(x0-x1)/2,dy=(y0-y1)/2;
+  const x1p=cp*dx+sp*dy,y1p=-sp*dx+cp*dy;
+  const rx2=rx*rx,ry2=ry*ry,x1p2=x1p*x1p,y1p2=y1p*y1p;
+  let sq=Math.sqrt(Math.max(0,(rx2*ry2-rx2*y1p2-ry2*x1p2)/(rx2*y1p2+ry2*x1p2)))*(large===sweep?-1:1);
+  const cxp=sq*rx*y1p/ry,cyp=-sq*ry*x1p/rx;
+  const cx_=cp*cxp-sp*cyp+(x0+x1)/2,cy_=sp*cxp+cp*cyp+(y0+y1)/2;
+  const ang=(v,u)=>Math.atan2(v[1]*u[0]-v[0]*u[1],v[0]*u[0]+v[1]*u[1]);
+  const ux=(x1p-cxp)/rx,uy=(y1p-cyp)/ry,vx=(-x1p-cxp)/rx,vy=(-y1p-cyp)/ry;
+  let theta1=ang([1,0],[ux,uy]),dtheta=ang([ux,uy],[vx,vy]);
+  if(!sweep&&dtheta>0)dtheta-=2*Math.PI;
+  if(sweep&&dtheta<0)dtheta+=2*Math.PI;
+  for(let i=1;i<=n;i++){const t=theta1+(i/n)*dtheta;out.push(ptFn(cp*rx*Math.cos(t)-sp*ry*Math.sin(t)+cx_,sp*rx*Math.cos(t)+cp*ry*Math.sin(t)+cy_));}
+}
+
+function parseSVGPath(d) {
+  const cmds=[], re=/([MmLlHhVvCcQqTtSsAaZz])|([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/g;
+  let tokens=[],m;
+  while((m=re.exec(d))!==null) tokens.push(m[0]);
+  let i=0,lastCmd=null;
+  const n=()=>parseFloat(tokens[i++]);
+  const flag=()=>parseInt(tokens[i++]);
+  while(i<tokens.length){
+    const t=tokens[i];
+    if(/[MmLlHhVvCcQqSsTtAaZz]/i.test(t)){lastCmd=t;i++;}
+    switch(lastCmd){
+      case'M':case'm': cmds.push({type:lastCmd,x:n(),y:n()}); lastCmd=lastCmd==='M'?'L':'l'; break;
+      case'L':case'l': cmds.push({type:lastCmd,x:n(),y:n()}); break;
+      case'H':case'h': cmds.push({type:lastCmd,x:n()}); break;
+      case'V':case'v': cmds.push({type:lastCmd,y:n()}); break;
+      case'Z':case'z': cmds.push({type:'Z'}); lastCmd=null; break;
+      case'C':case'c': cmds.push({type:lastCmd,x1:n(),y1:n(),x2:n(),y2:n(),x:n(),y:n()}); break;
+      case'Q':case'q': cmds.push({type:lastCmd,x1:n(),y1:n(),x:n(),y:n()}); break;
+      case'A':case'a': cmds.push({type:lastCmd,rx:n(),ry:n(),xRot:n(),large:flag(),sweep:flag(),x:n(),y:n()}); break;
+      default: i++; break;
+    }
+  }
+  return cmds;
+}
+
+// ─── Color → DXF layer ────────────────────────────────────────────────────────
+function colorToLayer(color) {
+  if (!color||color==="none") return "0";
+  const map={red:"RED","#ff0000":"RED","#f00":"RED",blue:"BLUE","#0000ff":"BLUE","#00f":"BLUE",
+             green:"GREEN","#00cc00":"GREEN","#008000":"GREEN",black:"BLACK","#000000":"BLACK",white:"WHITE","#ffffff":"WHITE"};
+  return map[color.toLowerCase()]||"0";
+}
+
+// ─── Build DXF ────────────────────────────────────────────────────────────────
+function buildDXF(entities) {
+  const layers=[...new Set(entities.map(e=>e.layer))];
+  const lc={RED:1,YELLOW:2,GREEN:3,CYAN:4,BLUE:5,MAGENTA:6,WHITE:7,BLACK:7};
+
+  let dxf=`0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n`;
+  dxf+=`0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n${layers.length}\n`;
+  for(const l of layers) dxf+=`0\nLAYER\n2\n${l}\n70\n0\n62\n${lc[l]||7}\n6\nCONTINUOUS\n`;
+  dxf+=`0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n`;
+
+  for(const e of entities){
+    if(e.type==="CIRCLE"){
+      dxf+=`0\nCIRCLE\n8\n${e.layer}\n10\n${e.cx.toFixed(4)}\n20\n${(-e.cy).toFixed(4)}\n30\n0\n40\n${e.r.toFixed(4)}\n`;
+    } else if(e.type==="LWPOLYLINE"){
+      if(e.points.length<2) continue;
+      dxf+=`0\nLWPOLYLINE\n8\n${e.layer}\n90\n${e.points.length}\n70\n${e.closed?1:0}\n`;
+      for(const [px,py] of e.points) dxf+=`10\n${px.toFixed(4)}\n20\n${(-py).toFixed(4)}\n`;
+    }
+  }
+  dxf+=`0\nENDSEC\n0\nEOF\n`;
+  return dxf;
+}
+</script>
+</body>
+</html>
